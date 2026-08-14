@@ -3,7 +3,7 @@
 Live scoring, skins, side games and settlement for a weekend golf group.
 Every phone in the field scores the same round in real time.
 
-**Live app:** _(set after first deploy — `https://<username>.github.io/wtw/`)_
+**Live app:** https://rwentzel.github.io/WTW/
 
 ---
 

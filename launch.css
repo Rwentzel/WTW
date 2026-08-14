@@ -1,0 +1,253 @@
+/* ============================================================================
+   WTW LAUNCH MODULE — styles
+   Built entirely on the app's existing design tokens (--panel, --line, --grn,
+   --gold, --txt, --mut, --rad, --e2, --spring) so join/onboarding screens read
+   as part of the same system in both dark and light themes.
+   ========================================================================== */
+
+/* ---------- join / onboarding sheet ---------- */
+.w-join {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 2px 2px;
+  text-align: center;
+}
+.w-join h2 {
+  margin: 0;
+  font-size: 25px;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.w-join-sub {
+  margin: 0 auto;
+  max-width: 30ch;
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+.w-join-mark {
+  font-size: 44px;
+  line-height: 1;
+  margin: 2px auto 0;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .35));
+}
+
+/* room code chip */
+.w-room {
+  align-self: center;
+  font-size: 12.5px;
+  color: var(--mut);
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 14px;
+  letter-spacing: .02em;
+}
+.w-room b {
+  color: var(--txt);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .04em;
+}
+
+/* ---------- form ---------- */
+.w-lab {
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mut);
+  margin: 6px 0 -6px 2px;
+  letter-spacing: .01em;
+}
+.w-input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 17px;            /* >=16px: stops iOS Safari zooming on focus */
+  color: var(--txt);
+  background: var(--panel2);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radsm);
+  padding: 14px 14px;
+  outline: none;
+  transition: border-color .18s var(--ease), box-shadow .18s var(--ease);
+  -webkit-appearance: none;
+}
+.w-input:focus {
+  border-color: var(--grn);
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--grn) 22%, transparent);
+}
+
+/* ---------- primary call to action ---------- */
+.w-cta {
+  width: 100%;
+  min-height: 54px;           /* generous touch target, gloved/wet hands */
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: .01em;
+  color: #04140c;
+  background: linear-gradient(180deg, var(--grn) 0%, var(--grn2) 100%);
+  border: none;
+  border-radius: var(--rad);
+  box-shadow: var(--e2);
+  cursor: pointer;
+  margin-top: 4px;
+  transition: transform .16s var(--spring), filter .16s var(--ease);
+}
+.w-cta:active { transform: scale(.97); filter: brightness(1.06); }
+
+.w-skip {
+  width: 100%;
+  min-height: 44px;
+  font-size: 14px;
+  border-radius: var(--radsm);
+}
+
+/* ---------- warning ---------- */
+.w-warn {
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--txt);
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold) 38%, transparent);
+  border-left: 3px solid var(--gold);
+  border-radius: var(--radsm);
+  padding: 10px 12px;
+}
+
+/* ---------- steps (first run) ---------- */
+.w-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+  margin: 4px 0 2px;
+}
+.w-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--txt);
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: var(--radsm);
+  padding: 12px 13px;
+}
+.w-step b {
+  flex: 0 0 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  border-radius: 50%;
+  color: #04140c;
+  background: var(--grn);
+}
+
+/* ---------- identity picker ---------- */
+.w-picks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 46vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 2px 0;
+  padding: 2px;
+}
+.w-pick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
+  color: var(--txt);
+  background: var(--panel2);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radsm);
+  padding: 10px 14px;
+  cursor: pointer;
+  transition: transform .14s var(--spring), border-color .14s var(--ease), background .14s var(--ease);
+}
+.w-pick:active { transform: scale(.985); }
+.w-pick:hover { border-color: var(--grn); background: var(--panel); }
+.w-pick-nm { font-weight: 650; letter-spacing: -.01em; }
+.w-pick-hi {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--mut);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- spinner ---------- */
+.w-spin {
+  width: 34px;
+  height: 34px;
+  margin: 6px auto 0;
+  border-radius: 50%;
+  border: 3px solid var(--line);
+  border-top-color: var(--grn);
+  animation: wspin .85s linear infinite;
+}
+@keyframes wspin { to { transform: rotate(360deg); } }
+
+/* ---------- add to home screen bar ---------- */
+.w-a2hs {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 74px);
+  z-index: 60;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 12px 12px 14px;
+  border-radius: var(--rad);
+  border: 1px solid var(--line);
+  background: var(--glass2, var(--panel));
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow: var(--e3);
+  transform: translateY(140%);
+  opacity: 0;
+  transition: transform .42s var(--spring), opacity .3s var(--ease);
+}
+.w-a2hs.in { transform: translateY(0); opacity: 1; }
+.w-a2hs-txt {
+  flex: 1;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--txt);
+}
+.w-a2hs-how {
+  margin-top: 5px;
+  font-size: 12.5px;
+  color: var(--mut);
+}
+.w-a2hs-how b { color: var(--txt); }
+.w-share-ic { color: var(--blue); }
+.w-a2hs-x {
+  flex: 0 0 30px;
+  height: 30px;
+  font-size: 19px;
+  line-height: 1;
+  color: var(--mut);
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.w-a2hs-x:active { background: var(--panel2); }
+
+/* ---------- reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .w-cta, .w-pick, .w-a2hs { transition: none; }
+  .w-spin { animation-duration: 2.4s; }
+}

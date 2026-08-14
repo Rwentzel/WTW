@@ -369,6 +369,19 @@
   // first paint settles first.
   setTimeout(boot, 60);
 
+  /* A second invite arriving while the app is already open changes only the
+     hash — the browser fires hashchange and does NOT reload, so boot() never
+     runs again. This is the common case, not an edge case: tapping a link when
+     the app is already open focuses the existing tab rather than starting a new
+     one, so without this a player taps the invite and nothing happens. */
+  window.addEventListener('hashchange', function () {
+    var room = readJoinCode();
+    if (!room) return;
+    if (G.live && G.live.on && G.live.room === room) return;   // already in it
+    pendingRoom = room;
+    joinSheet(room);
+  });
+
   window.WTW_LAUNCH = {
     version: LAUNCH_VERSION,
     readJoinCode: readJoinCode,

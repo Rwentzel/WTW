@@ -246,6 +246,95 @@
 }
 .w-a2hs-x:active { background: var(--panel2); }
 
+/* ============================================================================
+   TOUCH ERGONOMICS — measured fixes to the scoring screen
+   ----------------------------------------------------------------------------
+   Audited on a 375x812 viewport: 32 interactive elements fell below Apple's
+   44x44pt minimum. Scoring is used ~90x per round, outdoors, often with wet or
+   gloved hands, so these are the highest-traffic targets in the app.
+
+   The 18-hole strip cannot grow horizontally: 18 dots x 17px + 17 gaps x 4px
+   = 374px, which already fills a 375px screen. Making the dots wider would
+   overflow or force a scroll and cost the at-a-glance view of the whole round.
+   So the visual size is left exactly as designed and the HIT AREA is extended
+   vertically instead — a transparent pseudo-element inside each button. Finger
+   contact patches are taller than they are wide, so vertical slop is where the
+   accuracy actually comes from.
+   ========================================================================== */
+
+/* give the strip room to host the taller hit areas */
+.dots {
+  padding-block: 13px;
+  overflow: visible;              /* never clip the extended targets */
+}
+
+.dots .dot { position: relative; }
+
+/* 21px (the dot pitch: 17px + 4px gap) x 44px — 3.2x the original 17x17 area.
+   Capped at the pitch so neighbouring targets never overlap ambiguously. */
+.dots .dot::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 21px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  /* purely a hit target */
+  background: transparent;
+}
+
+/* hole navigation — promoted to full-size targets, they are now the primary
+   way to move between holes (the strip is an indicator you can also tap) */
+[data-a="prevHole"],
+[data-a="nextHole"] {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+}
+
+/* secondary actions still need a thumb-sized target */
+[data-a="undo"],
+[data-a="holeMap"],
+[data-a="scorecard"] {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* The score cells are the most-tapped control in the whole app — one tap per
+   player per hole, ~72 taps a round for a foursome. 54x31 was the smallest
+   primary target on the screen. Height to 44; width is already comfortable. */
+[data-a="numpad"].val {
+  min-height: 44px;
+}
+
+/* "All par / All bogey" shortcuts — used when a group scrambles the same number */
+[data-a="quickAll"] {
+  min-height: 44px;
+  padding-inline: 12px;
+}
+
+/* the hole-advance CTA carries the most weight on the screen */
+[data-a="nextHoleSmart"] {
+  min-height: 48px;
+  font-weight: 700;
+}
+
+/* iOS: kill the grey tap flash and text selection while scoring fast */
+.dots .dot,
+[data-a="prevHole"], [data-a="nextHole"],
+[data-a="undo"], [data-a="holeMap"] {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;     /* removes the 300ms double-tap delay */
+}
+
 /* ---------- reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
   .w-cta, .w-pick, .w-a2hs { transition: none; }

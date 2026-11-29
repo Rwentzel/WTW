@@ -14,15 +14,13 @@
      - Everything else is cache-first (immutable-ish assets, big JPEG diagrams).
    ========================================================================== */
 
-var VERSION = 'wtw-v31-2';
+var VERSION = 'wtw-v31-3';
 var CORE = VERSION + '-core';
 var RUNTIME = VERSION + '-runtime';
 
-var PRECACHE = [
+var REQUIRED = ['./index.html', './launch.js', './launch.css'];
+var OPTIONAL = [
   './',
-  './index.html',
-  './launch.js',
-  './launch.css',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -32,13 +30,15 @@ var PRECACHE = [
 self.addEventListener('install', function (e) {
   e.waitUntil(
     caches.open(CORE).then(function (c) {
-      // addAll is atomic — one 404 fails the whole install. Add individually so
-      // a missing optional icon can never block offline support.
-      return Promise.all(PRECACHE.map(function (url) {
-        return c.add(new Request(url, { cache: 'reload' })).catch(function (err) {
-          console.warn('[sw] precache skipped', url, err && err.message);
-        });
-      }));
+      // A partially cached shell must never activate and remove the previous version.
+      var request = function (url) { return new Request(new URL(url, self.registration.scope), { cache: 'reload' }); };
+      return c.addAll(REQUIRED.map(request)).then(function () {
+        return Promise.all(OPTIONAL.map(function (url) {
+          return c.add(request(url)).catch(function (err) {
+            console.warn('[sw] optional precache skipped', url, err && err.message);
+          });
+        }));
+      });
     }).then(function () { return self.skipWaiting(); })
   );
 });

@@ -14,7 +14,7 @@
      - Everything else is cache-first (immutable-ish assets, big JPEG diagrams).
    ========================================================================== */
 
-var VERSION = 'wtw-v31-1';
+var VERSION = 'wtw-v31-2';
 var CORE = VERSION + '-core';
 var RUNTIME = VERSION + '-runtime';
 
@@ -47,7 +47,7 @@ self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (k) {
-        if (k !== CORE && k !== RUNTIME) return caches.delete(k);
+        if (/^wtw-v\d[\w.-]*-(core|runtime)$/.test(k) && k !== CORE && k !== RUNTIME) return caches.delete(k);
       }));
     }).then(function () { return self.clients.claim(); })
   );
@@ -80,18 +80,18 @@ self.addEventListener('fetch', function (e) {
   try { url = new URL(req.url); } catch (err) { return; }
 
   // Cross-origin (ntfy.sh SSE + anything else): never intercept, never cache.
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin || !url.href.startsWith(self.registration.scope)) return;
 
   // App shell: network-first, cache fallback.
   if (isHtml(req)) {
     e.respondWith(
       fetch(req).then(function (res) {
+        if (!res.ok || res.redirected || !/text\/html/i.test(res.headers.get('content-type') || '')) return res;
         var copy = res.clone();
-        caches.open(CORE).then(function (c) { c.put('./index.html', copy); });
-        return res;
+        return caches.open(CORE).then(function (c) { return c.put('./index.html', copy); }).catch(function () {}).then(function () { return res; });
       }).catch(function () {
         return caches.match('./index.html').then(function (hit) {
-          return hit || caches.match('./');
+          return hit || caches.match('./').then(function (fallback) { return fallback || Response.error(); });
         });
       })
     );
@@ -104,10 +104,10 @@ self.addEventListener('fetch', function (e) {
       fetch(req).then(function (res) {
         if (res && res.status === 200) {
           var copy = res.clone();
-          caches.open(CORE).then(function (c) { c.put(req, copy); });
+          return caches.open(CORE).then(function (c) { return c.put(req, copy); }).catch(function () {}).then(function () { return res; });
         }
         return res;
-      }).catch(function () { return caches.match(req); })
+      }).catch(function () { return caches.match(req).then(function (hit) { return hit || Response.error(); }); })
     );
     return;
   }
@@ -119,11 +119,11 @@ self.addEventListener('fetch', function (e) {
       return fetch(req).then(function (res) {
         if (res && res.status === 200 && res.type === 'basic') {
           var copy = res.clone();
-          caches.open(RUNTIME).then(function (c) { c.put(req, copy); });
+          return caches.open(RUNTIME).then(function (c) { return c.put(req, copy); }).catch(function () {}).then(function () { return res; });
         }
         return res;
       }).catch(function () {
-        return hit;                                        // undefined -> network error, as normal
+        return Response.error();                           // explicit network error
       });
     })
   );

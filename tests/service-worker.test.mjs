@@ -11,8 +11,8 @@ function harness({network=async()=>{throw Error('offline')}, hits={}, keys=[], r
  return {deleted,puts,precached,skipped:()=>skipped,install(){let p;handlers.install({waitUntil:x=>p=x});return p},activate(){let p;handlers.activate({waitUntil:x=>p=x});return p},request(url,html=false){let p;handlers.fetch({request:{url,method:'GET',mode:html?'navigate':'cors',headers:new Headers()},respondWith:x=>p=x});return p}};
 }
 test('activation removes only outdated WTW caches',async()=>{
- const h=harness({keys:['other-app','wtw-v30-core','wtw-v31-1-runtime','wtw-v31-2-core','wtw-v31-3-core','wtw-v31-3-runtime']});
- await h.activate();assert.deepEqual(h.deleted,['wtw-v30-core','wtw-v31-1-runtime','wtw-v31-2-core']);
+ const h=harness({keys:['other-app','wtw-v30-core','wtw-v31-1-runtime','wtw-v31-2-core','wtw-v31-3-core','wtw-v31-4-core','wtw-v31-4-runtime']});
+ await h.activate();assert.deepEqual(h.deleted,['wtw-v30-core','wtw-v31-1-runtime','wtw-v31-2-core','wtw-v31-3-core']);
 });
 test('requests outside app scope are not intercepted',()=>{
  const h=harness();assert.equal(h.request('https://example.test/other/index.html',true),undefined);assert.equal(h.request('https://ntfy.sh/example'),undefined);

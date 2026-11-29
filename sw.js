@@ -14,7 +14,7 @@
      - Everything else is cache-first (immutable-ish assets, big JPEG diagrams).
    ========================================================================== */
 
-var VERSION = 'wtw-v31-3';
+var VERSION = 'wtw-v31-4';
 var CORE = VERSION + '-core';
 var RUNTIME = VERSION + '-runtime';
 

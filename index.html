@@ -4165,7 +4165,9 @@ function finalize(){
   persist(); renderMore(); haptic('ok'); toast('Finalized & archived ✓');
 }
 function newEvent(){
+  if (liveQueue.length || liveSending) { toast('Unsynced scores remain. Finish syncing before starting a new event.', 'err'); return; }
   confirmSheet('Start a new event? Current round '+(G.finalized?'is archived.':'will be archived as-is.'), function(){
+    if (liveQueue.length || liveSending) { toast('Unsynced scores remain. Finish syncing before starting a new event.', 'err'); return; }
     if (!G.finalized && G.players.some(function(p){return p.holes.some(function(h){return h!=null;});})){
       G.archive.push({ date:G.event.date, name:G.event.name+' (unfinalized)', format:fmt().name,
         players:activePlayers().length, pot:0, payouts:[] });

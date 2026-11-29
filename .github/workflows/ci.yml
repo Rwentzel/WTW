@@ -19,3 +19,65 @@ jobs:
       - run: node --check sw.js
       - run: node --check launch.js
       - run: node --test tests/service-worker.test.mjs
+      - name: Real-browser scoring engine self-audit
+        run: |
+          set -euo pipefail
+          temp="$(mktemp -d)"
+          cp index.html launch.js launch.css "$temp/"
+          python3 - "$temp" <<'PY'
+          import pathlib, sys
+          directory = pathlib.Path(sys.argv[1])
+          source = (directory / "index.html").read_text()
+          script = """<script>
+          (() => {
+            try {
+              if (!window.WTW || !document.getElementById('verBadge')) throw new Error('Application did not initialize');
+              const result = WTW.runSelfAudit();
+              const marker = document.createElement('pre');
+              marker.id = 'ci-audit-result';
+              marker.dataset.status = result.fail === 0 && result.pass >= 45 ? 'pass' : 'fail';
+              marker.textContent = JSON.stringify(result);
+              document.body.append(marker);
+            } catch (error) {
+              const marker = document.createElement('pre');
+              marker.id = 'ci-audit-result';
+              marker.dataset.status = 'fail';
+              marker.textContent = String(error);
+              document.body.append(marker);
+            }
+          })();
+          </script>"""
+          assert source.count("</body>") == 1
+          (directory / "audit.html").write_text(source.replace("</body>", script + "</body>"))
+          PY
+          python3 -m http.server 8123 --bind 127.0.0.1 --directory "$temp" > "$temp/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; rm -rf "$temp"' EXIT
+          for attempt in {1..20}; do
+            if curl -fsS http://127.0.0.1:8123/audit.html >/dev/null; then break; fi
+            sleep 1
+          done
+          timeout 90 google-chrome --headless --no-sandbox --disable-dev-shm-usage --disable-background-networking --user-data-dir="$temp/chrome" --virtual-time-budget=10000 --dump-dom http://127.0.0.1:8123/audit.html > "$temp/dom.html" 2>"$temp/chrome.log"
+          python3 - "$temp/dom.html" <<'PY'
+          from html.parser import HTMLParser
+          import pathlib, sys
+          class Audit(HTMLParser):
+              status = None
+              reading = False
+              result = ""
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if tag == "pre" and attrs.get("id") == "ci-audit-result":
+                      self.status = attrs.get("data-status")
+                      self.reading = True
+              def handle_endtag(self, tag):
+                  if tag == "pre":
+                      self.reading = False
+              def handle_data(self, data):
+                  if self.reading:
+                      self.result += data
+          audit = Audit()
+          audit.feed(pathlib.Path(sys.argv[1]).read_text())
+          print(audit.result)
+          assert audit.status == "pass", "WTW scoring self-audit did not pass"
+          PY

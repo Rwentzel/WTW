@@ -62,8 +62,7 @@ There is **no backend and no database**. Phones talk to each other through
 - **Conflicts:** last-write-wins per hole cell, ordered by a logical clock with
   a device-id tiebreak. Deterministic — every phone converges on the same card.
 
-The room code is the access control. Treat it like the money envelope: anyone
-with the link can join the round.
+**Live rooms are a trusted-group beta, not authenticated private rooms.** Anyone with the room code can read and submit messages. Do not use live sync for sensitive information or consequential monetary settlement. Review the final card with participants. Offline scores remain on the device, but unsent relay messages are not yet durably persisted across app restarts; wait for synchronization before closing, changing rooms or starting a new round.
 
 ---
 
@@ -91,7 +90,7 @@ The app ships its own test suite. In the browser console:
 WTW.runSelfAudit()      // -> {pass: 45, fail: 0, fails: []}
 ```
 
-**Run this after any change.** It checks par integrity, stroke allocation,
+GitHub Actions also runs service-worker regressions and a real-browser audit covering the scoring engine and incoming live-message validation. **Run this after any change.** It checks par integrity, stroke allocation,
 handicap maths, payout zero-sum, countback ordering and more. It should read
 `fail: 0` before anything is pushed.
 

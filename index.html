@@ -3669,6 +3669,14 @@ function openHoleMap(){
      but anyone holding the code can read AND write. Settlement still requires the verification gate. */
 var LIVE_HOST = 'https://ntfy.sh/';
 var liveQueue = [], liveTimer = null, liveES = null, liveRR = null, liveLastRx = 0, liveLastBeat = 0;
+var liveEpoch = 0;
+/* Never let queued scores or delayed callbacks from one round reach another. */
+function liveResetTransport(){
+  liveEpoch++; liveDisconnect();
+  if (liveTimer) clearTimeout(liveTimer);
+  if (liveRR) clearTimeout(liveRR);
+  liveTimer = null; liveRR = null; liveQueue = []; liveSending = false; liveLastRx = 0; liveLastBeat = 0;
+}
 function ensureDev(){ if (!G.live.dev) G.live.dev = 'd' + randCode(8); }
 function randCode(n){
   var chars = 'abcdefghjkmnpqrstuvwxyz23456789', out = '';
@@ -3680,7 +3688,18 @@ function randCode(n){
 }
 function liveNewer(a, b){ return a.c > b.c || (a.c === b.c && String(a.d) > String(b.d)); }
 function liveApplyMsg(m){
-  if (!m || !m.t || m.d === G.live.dev) return false;
+  if (!m || typeof m !== 'object' || typeof m.t !== 'string' || !Number.isSafeInteger(m.c) || m.c < 0 || m.c >= Number.MAX_SAFE_INTEGER - 100000 || typeof m.d !== 'string' || !/^d[a-z0-9]{8}$/.test(m.d) || m.d === G.live.dev) return false;
+  if (m.t === 'cell'){
+    if (typeof m.k !== 'string' || !/^[pt]\|[^|]{1,100}\|(?:[0-9]|1[0-7])$/.test(m.k)) return false;
+    if (m.v !== null && (!Number.isInteger(m.v) || m.v < 1 || m.v > 14)) return false;
+    if (m.n != null && (typeof m.n !== 'string' || m.n.length > 100)) return false;
+  } else if (m.t === 'player' || m.t === 'team'){
+    if (typeof m.name !== 'string' || !m.name.trim() || m.name.length > 100) return false;
+    if (m.t === 'player' && m.hi != null && (!Number.isFinite(m.hi) || Math.abs(m.hi) > 54)) return false;
+    if (m.t === 'team' && (!Array.isArray(m.memberNames) || m.memberNames.length > 20 || m.memberNames.some(function(n){ return typeof n !== 'string' || n.length > 100; }) || (m.teamCH != null && !Number.isFinite(m.teamCH)))) return false;
+  } else if (m.t === 'coursesel'){
+    if (!Object.prototype.hasOwnProperty.call(COURSES, m.courseId) || !Object.prototype.hasOwnProperty.call(COURSES[m.courseId].tees, m.tee)) return false;
+  } else if (m.t !== 'bookbet' && m.t !== 'bookvoid') return false;
   G.live.clk = Math.max(G.live.clk, m.c || 0);
   if (m.t === 'player'){
     var key = (m.name || '').trim().toLowerCase(); if (!key) return false;
@@ -3861,15 +3880,17 @@ function liveFlush(){
   var chunk = liveBuildChunks(liveQueue.splice(0, liveQueue.length));
   // re-queue all but the first chunk; send one, then pace the rest
   for (var i = chunk.length - 1; i >= 1; i--) liveQueue = chunk[i].concat(liveQueue);
-  var payload = chunk[0];
-  fetch(LIVE_HOST + G.live.room, { method:'POST', body: JSON.stringify({ b: payload }) })
+  var payload = chunk[0], epoch = liveEpoch, room = G.live.room;
+  fetch(LIVE_HOST + room, { method:'POST', body: JSON.stringify({ b: payload }) })
     .then(function(r){
+      if (epoch !== liveEpoch || room !== G.live.room || !G.live.on) return;
       if (!r.ok) throw new Error('http ' + r.status);
       liveSending = false;
       liveSetStatus(liveQueue.length ? 'queued' : 'live');
       if (liveQueue.length) liveTimer = setTimeout(liveFlush, LIVE_SEND_SPACING);
     })
     .catch(function(){
+      if (epoch !== liveEpoch || room !== G.live.room || !G.live.on) return;
       liveQueue = payload.concat(liveQueue);
       liveSending = false;
       liveSetStatus('queued');
@@ -3882,10 +3903,13 @@ function liveConnect(){
   if (typeof EventSource === 'undefined'){ liveSetStatus('queued'); return; }
   try {
     liveES = new EventSource(LIVE_HOST + G.live.room + '/sse?since=all');
-    liveES.onopen = function(){ liveLastBeat = Date.now(); liveSetStatus('live'); liveFlushSoon(); };
-    try { liveES.addEventListener('keep-alive', function(){ liveLastBeat = Date.now(); }); } catch(e){}
-    liveES.onerror = function(){ liveSetStatus('queued'); };     // ES auto-reconnects
+    var socket = liveES, room = G.live.room;
+    function current(){ return liveES === socket && G.live.on && G.live.room === room; }
+    liveES.onopen = function(){ if (!current()) return; liveLastBeat = Date.now(); liveSetStatus('live'); liveFlushSoon(); };
+    try { liveES.addEventListener('keep-alive', function(){ if (current()) liveLastBeat = Date.now(); }); } catch(e){}
+    liveES.onerror = function(){ if (current()) liveSetStatus('queued'); };     // ES auto-reconnects
     liveES.onmessage = function(e){
+      if (!current()) return;
       liveLastBeat = Date.now();
       try {
         var env = JSON.parse(e.data);
@@ -3919,7 +3943,9 @@ function liveSetStatus(s){
   if (d){ d.className = s; d.title = s === 'live' ? 'LIVE — room ' + G.live.room : (s === 'queued' ? 'live room: offline, ' + liveQueue.length + ' queued' : 'live room off'); }
 }
 function liveStart(){
+  if (liveQueue.length || liveSending) { toast('Unsynced scores remain. Finish syncing before starting a new room.', 'err'); return; }
   if (byId('liveWho')) G.live.who = byId('liveWho').value.trim().slice(0,20);
+  liveResetTransport(); G.live.reg = {}; G.live.clk = 0;
   G.live.room = 'wtw-' + randCode(9); G.live.on = true; ensureDev();
   persist(); liveConnect(); liveRoster(); liveSnapshot(); rerender();
   toast('Live room started — share the code with every group');
@@ -3928,12 +3954,16 @@ function liveJoin(){
   if (byId('liveWho')) G.live.who = byId('liveWho').value.trim().slice(0,20);
   var v = (byId('liveJoinInput').value || '').trim().toLowerCase();
   if (!/^wtw-[a-z0-9]{6,16}$/.test(v)){ toast('Code format is wtw-xxxxxxxxx', 'err'); return; }
-  G.live.room = v; G.live.on = true; ensureDev();
-  persist(); liveConnect(); liveRoster(); liveSnapshot(); rerender();
-  toast('Joined ' + v + ' — pulling the round…');
+  if (window.WTW_LAUNCH) {
+    window.WTW_LAUNCH._setPendingRoom(v); window.WTW_LAUNCH.joinSheet(v); return;
+  }
+  toast('Join module unavailable. Reload before joining a live room.', 'err');
 }
 function liveLeave(){
-  G.live.on = false; liveDisconnect(); liveSetStatus('off');
+  if (liveQueue.length || liveSending) {
+    toast('Unsynced scores remain. Reconnect and finish syncing before leaving.', 'err'); return;
+  }
+  G.live.on = false; liveResetTransport(); liveSetStatus('off');
   persist(); rerender(); toast('Left live room — scoring continues locally');
 }
 function liveShareCode(){
@@ -4135,7 +4165,9 @@ function finalize(){
   persist(); renderMore(); haptic('ok'); toast('Finalized & archived ✓');
 }
 function newEvent(){
+  if (liveQueue.length || liveSending) { toast('Unsynced scores remain. Finish syncing before starting a new event.', 'err'); return; }
   confirmSheet('Start a new event? Current round '+(G.finalized?'is archived.':'will be archived as-is.'), function(){
+    if (liveQueue.length || liveSending) { toast('Unsynced scores remain. Finish syncing before starting a new event.', 'err'); return; }
     if (!G.finalized && G.players.some(function(p){return p.holes.some(function(h){return h!=null;});})){
       G.archive.push({ date:G.event.date, name:G.event.name+' (unfinalized)', format:fmt().name,
         players:activePlayers().length, pot:0, payouts:[] });
@@ -4155,7 +4187,7 @@ function newEvent(){
     if (liveOld.on){
       G.live.on = true;
       G.live.room = 'wtw-' + randCode(9);
-      liveDisconnect(); liveConnect(); liveRoster();
+      liveResetTransport(); liveConnect(); liveRoster();
       setTimeout(function(){ toast('New live room for this event: ' + G.live.room + ' — reshare the code', 'err'); }, 500);
     }
     G.event.date = new Date().toISOString().slice(0,10);

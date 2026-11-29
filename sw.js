@@ -14,15 +14,13 @@
      - Everything else is cache-first (immutable-ish assets, big JPEG diagrams).
    ========================================================================== */
 
-var VERSION = 'wtw-v31-1';
+var VERSION = 'wtw-v31-4';
 var CORE = VERSION + '-core';
 var RUNTIME = VERSION + '-runtime';
 
-var PRECACHE = [
+var REQUIRED = ['./index.html', './launch.js', './launch.css'];
+var OPTIONAL = [
   './',
-  './index.html',
-  './launch.js',
-  './launch.css',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -32,13 +30,15 @@ var PRECACHE = [
 self.addEventListener('install', function (e) {
   e.waitUntil(
     caches.open(CORE).then(function (c) {
-      // addAll is atomic — one 404 fails the whole install. Add individually so
-      // a missing optional icon can never block offline support.
-      return Promise.all(PRECACHE.map(function (url) {
-        return c.add(new Request(url, { cache: 'reload' })).catch(function (err) {
-          console.warn('[sw] precache skipped', url, err && err.message);
-        });
-      }));
+      // A partially cached shell must never activate and remove the previous version.
+      var request = function (url) { return new Request(new URL(url, self.registration.scope), { cache: 'reload' }); };
+      return c.addAll(REQUIRED.map(request)).then(function () {
+        return Promise.all(OPTIONAL.map(function (url) {
+          return c.add(request(url)).catch(function (err) {
+            console.warn('[sw] optional precache skipped', url, err && err.message);
+          });
+        }));
+      });
     }).then(function () { return self.skipWaiting(); })
   );
 });
@@ -47,7 +47,7 @@ self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (k) {
-        if (k !== CORE && k !== RUNTIME) return caches.delete(k);
+        if (/^wtw-v\d[\w.-]*-(core|runtime)$/.test(k) && k !== CORE && k !== RUNTIME) return caches.delete(k);
       }));
     }).then(function () { return self.clients.claim(); })
   );
@@ -80,18 +80,20 @@ self.addEventListener('fetch', function (e) {
   try { url = new URL(req.url); } catch (err) { return; }
 
   // Cross-origin (ntfy.sh SSE + anything else): never intercept, never cache.
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin || !url.href.startsWith(self.registration.scope)) return;
 
   // App shell: network-first, cache fallback.
   if (isHtml(req)) {
+    var shell = new URL(self.registration.scope);
+    if (url.pathname !== shell.pathname && url.pathname !== shell.pathname + 'index.html') return;
     e.respondWith(
       fetch(req).then(function (res) {
+        if (!res.ok || res.redirected || !/text\/html/i.test(res.headers.get('content-type') || '')) return res;
         var copy = res.clone();
-        caches.open(CORE).then(function (c) { c.put('./index.html', copy); });
-        return res;
+        return caches.open(CORE).then(function (c) { return c.put('./index.html', copy); }).catch(function () {}).then(function () { return res; });
       }).catch(function () {
         return caches.match('./index.html').then(function (hit) {
-          return hit || caches.match('./');
+          return hit || caches.match('./').then(function (fallback) { return fallback || Response.error(); });
         });
       })
     );
@@ -104,10 +106,10 @@ self.addEventListener('fetch', function (e) {
       fetch(req).then(function (res) {
         if (res && res.status === 200) {
           var copy = res.clone();
-          caches.open(CORE).then(function (c) { c.put(req, copy); });
+          return caches.open(CORE).then(function (c) { return c.put(req, copy); }).catch(function () {}).then(function () { return res; });
         }
         return res;
-      }).catch(function () { return caches.match(req); })
+      }).catch(function () { return caches.match(req).then(function (hit) { return hit || Response.error(); }); })
     );
     return;
   }
@@ -119,11 +121,11 @@ self.addEventListener('fetch', function (e) {
       return fetch(req).then(function (res) {
         if (res && res.status === 200 && res.type === 'basic') {
           var copy = res.clone();
-          caches.open(RUNTIME).then(function (c) { c.put(req, copy); });
+          return caches.open(RUNTIME).then(function (c) { return c.put(req, copy); }).catch(function () {}).then(function () { return res; });
         }
         return res;
       }).catch(function () {
-        return hit;                                        // undefined -> network error, as normal
+        return Response.error();                           // explicit network error
       });
     })
   );

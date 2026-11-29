@@ -1,0 +1,102 @@
+name: WTW quality gates
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: node --check sw.js
+      - run: node --check launch.js
+      - run: node --test tests/service-worker.test.mjs
+      - name: Real-browser scoring engine self-audit
+        run: |
+          set -euo pipefail
+          temp="$(mktemp -d)"
+          cp index.html launch.js launch.css "$temp/"
+          python3 - "$temp" <<'PY'
+          import pathlib, sys
+          directory = pathlib.Path(sys.argv[1])
+          source = (directory / "index.html").read_text()
+          script = """<script>
+          (() => {
+            try {
+              if (!window.WTW || !document.getElementById('verBadge')) throw new Error('Application did not initialize');
+              const result = WTW.runSelfAudit();
+              const checks = [];
+              function check(name, value) { checks.push(name); if (!value) { result.fail++; result.fails.push(name); } else result.pass++; }
+              const before = G;
+              G = freshState();
+              G.live.dev = 'd12345678';
+              const cell = { t:'cell', k:'p|sample|0', n:'Sample', v:4, c:1, d:'d87654321' };
+              check('valid score accepted', liveApplyMsg(cell) && G.players[0].holes[0] === 4);
+              check('older score refused', !liveApplyMsg({...cell, c:0, v:5}) && G.players[0].holes[0] === 4);
+              check('malformed scores refused', !liveApplyMsg({...cell, c:2, v:'NaN'}) && !liveApplyMsg({...cell, c:2, k:'p|sample|1.5'}));
+              check('nonfinite clock refused', !liveApplyMsg({...cell, c:Infinity}));
+              check('unknown course refused', !liveApplyMsg({t:'coursesel', courseId:'constructor', tee:'blue', c:3, d:'d87654321'}));
+              check('invalid roster refused', !liveApplyMsg({t:'player', name:[], hi:5, c:3, d:'d87654321'}));
+              check('valid clear accepted', liveApplyMsg({...cell, c:2, v:null}) && G.players[0].holes[0] === null);
+              liveQueue.push(cell);
+              const oldEpoch = liveEpoch;
+              liveResetTransport();
+              check('room reset drops stale transport state', liveQueue.length === 0 && liveEpoch === oldEpoch + 1 && !liveSending);
+              G = before;
+              result.multiplayerChecks = checks.length;
+              const marker = document.createElement('pre');
+              marker.id = 'ci-audit-result';
+              marker.dataset.status = result.fail === 0 && result.pass >= 53 ? 'pass' : 'fail';
+              marker.textContent = JSON.stringify(result);
+              document.body.append(marker);
+            } catch (error) {
+              const marker = document.createElement('pre');
+              marker.id = 'ci-audit-result';
+              marker.dataset.status = 'fail';
+              marker.textContent = String(error);
+              document.body.append(marker);
+            }
+          })();
+          </script>"""
+          assert source.count("</body>") == 1
+          (directory / "audit.html").write_text(source.replace("</body>", script + "</body>"))
+          PY
+          python3 -m http.server 8123 --bind 127.0.0.1 --directory "$temp" > "$temp/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; rm -rf "$temp"' EXIT
+          for attempt in {1..20}; do
+            if curl -fsS http://127.0.0.1:8123/audit.html >/dev/null; then break; fi
+            sleep 1
+          done
+          timeout 90 google-chrome --headless --no-sandbox --disable-dev-shm-usage --disable-background-networking --user-data-dir="$temp/chrome" --virtual-time-budget=10000 --dump-dom http://127.0.0.1:8123/audit.html > "$temp/dom.html" 2>"$temp/chrome.log"
+          python3 - "$temp/dom.html" <<'PY'
+          from html.parser import HTMLParser
+          import pathlib, sys
+          class Audit(HTMLParser):
+              status = None
+              reading = False
+              result = ""
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if tag == "pre" and attrs.get("id") == "ci-audit-result":
+                      self.status = attrs.get("data-status")
+                      self.reading = True
+              def handle_endtag(self, tag):
+                  if tag == "pre":
+                      self.reading = False
+              def handle_data(self, data):
+                  if self.reading:
+                      self.result += data
+          audit = Audit()
+          audit.feed(pathlib.Path(sys.argv[1]).read_text())
+          print(audit.result)
+          assert audit.status == "pass", "WTW scoring self-audit did not pass"
+          PY

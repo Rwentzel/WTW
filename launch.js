@@ -80,6 +80,7 @@
       } catch (e) {}
     }
 
+    window.liveResetTransport();
     window.G = window.freshState();
     if (keepSettings) G.settings = keepSettings;
     G.archive = archive;
@@ -133,11 +134,14 @@
     var room = pendingRoom;
     if (!room || !ROOM_RE.test(room)) { say('That invite link is not valid', 'err'); closeSheet(); return; }
 
+    if (G.live.room !== room && (window.liveQueue.length || window.liveSending)) {
+      say('Unsynced scores remain. Reconnect and finish syncing before switching rooms.', 'err'); return;
+    }
     if (G.live.room !== room) resetForJoin(room, who);
     else { G.live.on = true; G.live.who = who; save(); }
 
     try { window.liveConnect(); } catch (e) {}
-    try { window.liveSetStatus('live'); } catch (e) {}
+    try { window.liveSetStatus('queued'); } catch (e) {}
     closeSheet();
     say('Joined — pulling the round…');
     waitForRoster(room);

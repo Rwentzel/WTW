@@ -84,6 +84,8 @@ self.addEventListener('fetch', function (e) {
 
   // App shell: network-first, cache fallback.
   if (isHtml(req)) {
+    var shell = new URL(self.registration.scope);
+    if (url.pathname !== shell.pathname && url.pathname !== shell.pathname + 'index.html') return;
     e.respondWith(
       fetch(req).then(function (res) {
         if (!res.ok || res.redirected || !/text\/html/i.test(res.headers.get('content-type') || '')) return res;

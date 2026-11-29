@@ -33,9 +33,28 @@ jobs:
             try {
               if (!window.WTW || !document.getElementById('verBadge')) throw new Error('Application did not initialize');
               const result = WTW.runSelfAudit();
+              const checks = [];
+              function check(name, value) { checks.push(name); if (!value) { result.fail++; result.fails.push(name); } else result.pass++; }
+              const before = G;
+              G = freshState();
+              G.live.dev = 'd12345678';
+              const cell = { t:'cell', k:'p|sample|0', n:'Sample', v:4, c:1, d:'d87654321' };
+              check('valid score accepted', liveApplyMsg(cell) && G.players[0].holes[0] === 4);
+              check('older score refused', !liveApplyMsg({...cell, c:0, v:5}) && G.players[0].holes[0] === 4);
+              check('malformed scores refused', !liveApplyMsg({...cell, c:2, v:'NaN'}) && !liveApplyMsg({...cell, c:2, k:'p|sample|1.5'}));
+              check('nonfinite clock refused', !liveApplyMsg({...cell, c:Infinity}));
+              check('unknown course refused', !liveApplyMsg({t:'coursesel', courseId:'constructor', tee:'blue', c:3, d:'d87654321'}));
+              check('invalid roster refused', !liveApplyMsg({t:'player', name:[], hi:5, c:3, d:'d87654321'}));
+              check('valid clear accepted', liveApplyMsg({...cell, c:2, v:null}) && G.players[0].holes[0] === null);
+              liveQueue.push(cell);
+              const oldEpoch = liveEpoch;
+              liveResetTransport();
+              check('room reset drops stale transport state', liveQueue.length === 0 && liveEpoch === oldEpoch + 1 && !liveSending);
+              G = before;
+              result.multiplayerChecks = checks.length;
               const marker = document.createElement('pre');
               marker.id = 'ci-audit-result';
-              marker.dataset.status = result.fail === 0 && result.pass >= 45 ? 'pass' : 'fail';
+              marker.dataset.status = result.fail === 0 && result.pass >= 53 ? 'pass' : 'fail';
               marker.textContent = JSON.stringify(result);
               document.body.append(marker);
             } catch (error) {
